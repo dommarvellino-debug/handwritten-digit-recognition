@@ -1,0 +1,9 @@
+# number.py and visualize.py — versions verified on this machine
+numpy>=2.0
+scikit-learn>=1.5
+matplotlib>=3.8
+
+# neuralNetwork.py — never installed or run in this environment, so unpinned.
+# Cannot share an interpreter with numpy 2.5.x on some platforms; install in
+# its own venv if pip complains about version conflicts.
+tensorflow>=2.16

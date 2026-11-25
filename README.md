@@ -7,10 +7,13 @@ high-level framework against hand-written backpropagation.
 |---|---|---|---|
 | `number.py` | NumPy MLP, hand-written backprop, no framework | sklearn `load_digits` (8×8, 1797 samples) | **96.7%** |
 | `neuralNetwork.py` | Keras `Sequential` | MNIST (28×28, 70000 samples) | not run here — see [Status](#status) |
-| `visualize.py` | Same model as `number.py`, plus plots | sklearn `load_digits` | 96.7% (same weights) |
+| `digits_mlp.py` | Shared data/model/training code for the two NumPy scripts | sklearn `load_digits` | same model as above |
+| `visualize.py` | Plots from the shared model | sklearn `load_digits` | 96.7% (same weights) |
 
-The two files are **not** a fair head-to-head: different datasets, different
-input sizes, different frameworks. Treat them as two studies, not a race.
+The two implementations are **not** a fair head-to-head: different datasets,
+different input sizes, different frameworks. Treat them as two studies, not a
+race. `number.py` and `visualize.py` import the same training code from
+`digits_mlp.py`, so the report and the plots cannot drift apart.
 
 ## Results
 
@@ -39,11 +42,23 @@ Test data is touched only for the final measurement.
 ## Usage
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt        # numpy, scikit-learn, matplotlib
 
-python number.py        # train + report accuracy
-python visualize.py     # writes training_curve.png and predictions.png
-python neuralNetwork.py # Keras version (needs TensorFlow)
+python number.py                       # train + report accuracy
+python number.py --lr 0.1 --epochs 100 # optional hyperparameters
+python number.py --quiet               # only the final summary
+python visualize.py                    # writes PNGs next to this file
+python visualize.py --output-dir out   # or somewhere else
+
+python -m unittest discover -s tests -v   # 4 regression tests
+```
+
+`neuralNetwork.py` needs TensorFlow, which is kept in a separate requirements
+file because it can conflict with the numpy version above:
+
+```bash
+pip install -r requirements-keras.txt  # preferably in its own venv
+python neuralNetwork.py --epochs 5 [--save mnist.keras]
 ```
 
 On this machine the bare `python` (3.10.6) has no third-party packages; the
@@ -52,11 +67,10 @@ matplotlib 3.11.2.
 
 ## What was verified
 
-- **Gradients are correct.** Analytic gradients in `number.py` were compared
-  against central finite differences across all four parameter arrays (2410
-  entries): cosine similarity `1.0000000000`, max error ~1e-10. Perturbations
-  crossing a ReLU kink were excluded, since finite differences are undefined
-  there.
+- **Gradients are correct.** Analytic gradients were compared against central
+  finite differences across all four parameter arrays (2410 entries): cosine
+  similarity `1.0000000000`, max error ~1e-10. Perturbations crossing a ReLU
+  kink were excluded, since finite differences are undefined there.
 - **The `d1` / `W2` ordering matters.** `d1` is computed from `W2` *before*
   `W2` is updated in the same step. Swapping those lines silently breaks the
   gradient.
@@ -65,6 +79,9 @@ matplotlib 3.11.2.
   output.
 - **No test leakage.** Scaling uses a constant (16), the split happens before
   one-hot encoding, and `Y_train` is built from training labels only.
+- **Automated checks.** `tests/test_digits_mlp.py` covers the finite-difference
+  gradient check, determinism, split integrity, and a 95% accuracy floor. It
+  uses only the standard library `unittest` and runs in about 2 seconds.
 
 ## Observations
 
@@ -82,13 +99,16 @@ matplotlib 3.11.2.
 
 `neuralNetwork.py` has had five bugs fixed (`keras.datasets` typo,
 `keras.Sequential` casing, a comma where a dot belongs, `epoch=` vs `epochs=`,
-and a `predict(...).round()[3]` expression replaced with `argmax`), and its
-syntax compiles. It has **not** been executed: TensorFlow is not installed on
-any interpreter here, so its accuracy is unknown and deliberately not claimed.
+and a `predict(...).round()[3]` expression replaced with `argmax`). It now has
+a `main()` guard, a fixed seed, CLI options, and an explicit test-set score.
+It has **not** been executed: TensorFlow is not installed on any interpreter
+here, so its accuracy is unknown and deliberately not claimed.
 
 ## Possible next steps
 
-- Run `neuralNetwork.py` and record its actual MNIST accuracy.
-- Add mini-batch SGD and a learning-rate schedule to `number.py`.
+- Run `neuralNetwork.py` with TensorFlow installed and record its actual MNIST
+  accuracy in the table above.
+- Add mini-batch SGD and a learning-rate schedule to `digits_mlp.py`.
 - Replace the dense net with a small CNN on 28×28 MNIST — the resolution, not
   the optimizer, is what limits accuracy on 8×8 digits.
+- Add a confusion matrix and a way to classify the user's own image files.

@@ -9,6 +9,7 @@ high-level framework against hand-written backpropagation.
 | `neuralNetwork.py` | Keras `Sequential` | MNIST (28×28, 70000 samples) | not run here — see [Status](#status) |
 | `digits_mlp.py` | Shared data/model/training code for the two NumPy scripts | sklearn `load_digits` | same model as above |
 | `visualize.py` | Plots from the shared model | sklearn `load_digits` | 96.7% (same weights) |
+| `predict_image.py` | Inference on your own image file using saved weights | any 8-bit digit image | round-trip verified below |
 
 The two implementations are **not** a fair head-to-head: different datasets,
 different input sizes, different frameworks. Treat them as two studies, not a
@@ -42,7 +43,7 @@ Test data is touched only for the final measurement.
 ## Usage
 
 ```bash
-pip install -r requirements.txt        # numpy, scikit-learn, matplotlib
+pip install -r requirements.txt        # numpy, scikit-learn, matplotlib, Pillow
 
 python number.py                       # train + report accuracy
 python number.py --lr 0.1 --epochs 100 # optional hyperparameters
@@ -50,8 +51,21 @@ python number.py --quiet               # only the final summary
 python visualize.py                    # writes PNGs next to this file
 python visualize.py --output-dir out   # or somewhere else
 
-python -m unittest discover -s tests -v   # 4 regression tests
+python -m unittest discover -s tests -v   # 7 regression tests
 ```
+
+To read your own handwriting, save the trained weights once and classify an
+image file. The image is converted to 8x8 grayscale (block averaging), scaled
+to 0..1, and auto-detects dark ink on a light background:
+
+```bash
+python number.py --quiet --save digits_model.npz
+python predict_image.py my_digit.png --model digits_model.npz
+python predict_image.py my_digit.png --no-invert   # override auto-detection
+```
+
+It works best on a tightly cropped, high-contrast single digit. Model files
+are ignored by git so training outputs do not get committed by accident.
 
 `neuralNetwork.py` needs TensorFlow, which is kept in a separate requirements
 file because it can conflict with the numpy version above:
@@ -80,8 +94,13 @@ matplotlib 3.11.2.
 - **No test leakage.** Scaling uses a constant (16), the split happens before
   one-hot encoding, and `Y_train` is built from training labels only.
 - **Automated checks.** `tests/test_digits_mlp.py` covers the finite-difference
-  gradient check, determinism, split integrity, and a 95% accuracy floor. It
-  uses only the standard library `unittest` and runs in about 2 seconds.
+  gradient check, determinism, split integrity, and a 95% accuracy floor.
+  `tests/test_predict_image.py` checks saved-weight round-tripping, 8-bit image
+  preprocessing, and background auto-inversion. All 7 tests use only the
+  standard library `unittest` and run in about 3 seconds.
+- **Image round-trip.** 50 held-out digits rendered as 8-bit PNGs and classified
+  through `predict_image.py` match direct model predictions exactly (49/50
+  correct, the same one error as the model makes on the raw data).
 
 ## Observations
 
@@ -111,4 +130,6 @@ here, so its accuracy is unknown and deliberately not claimed.
 - Add mini-batch SGD and a learning-rate schedule to `digits_mlp.py`.
 - Replace the dense net with a small CNN on 28×28 MNIST — the resolution, not
   the optimizer, is what limits accuracy on 8×8 digits.
-- Add a confusion matrix and a way to classify the user's own image files.
+- Add a confusion matrix to `visualize.py`.
+- Improve real-world handwriting handling: cropping, deskewing, and multi-digit
+  segmentation (the current model reads one 8x8 digit at a time).

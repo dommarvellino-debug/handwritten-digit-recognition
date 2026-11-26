@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+*.npz
+*.keras
 .venv/
 venv/
 env/

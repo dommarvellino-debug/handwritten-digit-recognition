@@ -15,6 +15,9 @@ MAX_EPOCHS = 1000
 PATIENCE = 30
 SEED = 0
 
+PARAM_NAMES = ("W1", "b1", "W2", "b2")
+MODEL_FORMAT = 1
+
 
 @dataclass
 class DigitsData:
@@ -137,3 +140,25 @@ def train(lr: float = LR, max_epochs: int = MAX_EPOCHS,
 
     return TrainResult(p, hist_train, hist_val, best_epoch,
                        stop_epoch, best_val, data)
+
+
+def save_params(path, p: dict[str, np.ndarray], best_epoch: int = 0) -> None:
+    """Save the trained weights so they can be reused without retraining."""
+    np.savez_compressed(
+        path,
+        **{name: p[name] for name in PARAM_NAMES},
+        format=np.array(MODEL_FORMAT),
+        best_epoch=np.array(best_epoch, dtype=np.int64),
+    )
+
+
+def load_params(path) -> tuple[dict[str, np.ndarray], int]:
+    """Load weights saved by `save_params`; reject unknown formats."""
+    with np.load(path, allow_pickle=False) as saved:
+        if int(saved["format"]) != MODEL_FORMAT:
+            raise ValueError(f"unsupported model format in {path}")
+        missing = [name for name in PARAM_NAMES if name not in saved.files]
+        if missing:
+            raise ValueError(f"missing parameters in {path}: {', '.join(missing)}")
+        p = {name: saved[name].copy() for name in PARAM_NAMES}
+        return p, int(saved["best_epoch"])

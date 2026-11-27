@@ -1,3 +1,5 @@
-# Optional: neuralNetwork.py only (not installed or run in this environment).
-# Install in a separate venv if pip reports version conflicts with numpy.
-tensorflow>=2.16
+# Optional: neuralNetwork.py and predict_mnist.py.
+# TensorFlow has no wheels for Python 3.14/3.15; use a Python 3.12 venv.
+# Verified with TensorFlow 2.21.0 / Keras 3.15.1 on Windows CPU.
+tensorflow>=2.21
+pillow>=10

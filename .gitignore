@@ -4,6 +4,7 @@ __pycache__/
 *.egg-info/
 *.npz
 *.keras
+!mnist_model.keras
 .venv/
 venv/
 env/

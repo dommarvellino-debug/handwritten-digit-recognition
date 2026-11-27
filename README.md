@@ -6,10 +6,12 @@ high-level framework against hand-written backpropagation.
 | File | Approach | Dataset | Verified test accuracy |
 |---|---|---|---|
 | `number.py` | NumPy MLP, hand-written backprop, no framework | sklearn `load_digits` (8×8, 1797 samples) | **96.7%** |
-| `neuralNetwork.py` | Keras `Sequential` | MNIST (28×28, 70000 samples) | not run here — see [Status](#status) |
+| `neuralNetwork.py` | Keras `Sequential` | MNIST (28×28, 70000 samples) | **97.63%** (5 epochs, verified) |
 | `digits_mlp.py` | Shared data/model/training code for the two NumPy scripts | sklearn `load_digits` | same model as above |
 | `visualize.py` | Plots from the shared model | sklearn `load_digits` | 96.7% (same weights) |
-| `predict_image.py` | Inference on your own image file using saved weights | any 8-bit digit image | round-trip verified below |
+| `predict_image.py` | 8×8 inference on your own image file | any 8-bit digit image | round-trip verified below |
+| `predict_mnist.py` | 28×28 inference with the committed Keras model | any 8-bit digit image | round-trip verified below |
+| `image_prep.py` | Shared image loading/background correction for both predictors | — | — |
 
 The two implementations are **not** a fair head-to-head: different datasets,
 different input sizes, different frameworks. Treat them as two studies, not a
@@ -40,6 +42,20 @@ Test data is touched only for the final measurement.
 
 ![predictions](predictions.png)
 
+`neuralNetwork.py`, Keras `Sequential` with one hidden layer and dropout:
+
+```
+Epoch 1/5  val_accuracy 0.9648   val_loss 0.1209
+Epoch 2/5  val_accuracy 0.9727   val_loss 0.0895
+Epoch 3/5  val_accuracy 0.9757   val_loss 0.0828
+Epoch 4/5  val_accuracy 0.9765   val_loss 0.0756
+Epoch 5/5  val_accuracy 0.9790   val_loss 0.0720
+test loss: 0.0769  test accuracy: 97.63%
+```
+
+Trained on CPU with TensorFlow 2.21 / Keras 3.15, seed 0. The resulting
+`mnist_model.keras` (1.2 MB) is committed so inference works without retraining.
+
 ## Usage
 
 ```bash
@@ -51,7 +67,7 @@ python number.py --quiet               # only the final summary
 python visualize.py                    # writes PNGs next to this file
 python visualize.py --output-dir out   # or somewhere else
 
-python -m unittest discover -s tests -v   # 7 regression tests
+python -m unittest discover -s tests -v   # 9 tests, 2 Keras tests skipped here
 ```
 
 To read your own handwriting, save the trained weights once and classify an
@@ -64,20 +80,30 @@ python predict_image.py my_digit.png --model digits_model.npz
 python predict_image.py my_digit.png --no-invert   # override auto-detection
 ```
 
-It works best on a tightly cropped, high-contrast single digit. Model files
-are ignored by git so training outputs do not get committed by accident.
+It works best on a tightly cropped, high-contrast single digit. The 8×8
+weights file is generated locally and git-ignored; the MNIST model is committed.
 
-`neuralNetwork.py` needs TensorFlow, which is kept in a separate requirements
-file because it can conflict with the numpy version above:
+`neuralNetwork.py` and `predict_mnist.py` need TensorFlow, which is kept in a
+separate requirements file because it can conflict with the numpy version
+above and has no wheels for Python 3.14/3.15. Here it was installed in an
+ignored `.venv` with Python 3.12:
 
 ```bash
-pip install -r requirements-keras.txt  # preferably in its own venv
-python neuralNetwork.py --epochs 5 [--save mnist.keras]
+uv python install 3.12
+uv venv .venv --python 3.12
+uv pip install --python .venv\Scripts\python.exe -r requirements-keras.txt
+.venv\Scripts\python.exe neuralNetwork.py --epochs 5 --save mnist_model.keras
+.venv\Scripts\python.exe predict_mnist.py my_digit.png
+.venv\Scripts\python.exe predict_mnist.py my_digit.png --no-invert
+.venv\Scripts\python.exe -m unittest -v tests.test_predict_mnist
 ```
 
+Both predictors share `image_prep.py`, so background detection and resizing
+behave the same at 8×8 and 28×28.
+
 On this machine the bare `python` (3.10.6) has no third-party packages; the
-scripts were run with `py -3.14`, which has numpy 2.5.3, scikit-learn 1.9.1 and
-matplotlib 3.11.2.
+NumPy scripts were run with `py -3.14`, which has numpy 2.5.3, scikit-learn
+1.9.1 and matplotlib 3.11.2.
 
 ## What was verified
 
@@ -96,11 +122,13 @@ matplotlib 3.11.2.
 - **Automated checks.** `tests/test_digits_mlp.py` covers the finite-difference
   gradient check, determinism, split integrity, and a 95% accuracy floor.
   `tests/test_predict_image.py` checks saved-weight round-tripping, 8-bit image
-  preprocessing, and background auto-inversion. All 7 tests use only the
+  preprocessing, and background auto-inversion. These 7 tests use only the
   standard library `unittest` and run in about 3 seconds.
-- **Image round-trip.** 50 held-out digits rendered as 8-bit PNGs and classified
+- **Image round-trip.** 50 held-out 8×8 digits rendered as PNGs and classified
   through `predict_image.py` match direct model predictions exactly (49/50
-  correct, the same one error as the model makes on the raw data).
+  correct, the same one error as the model makes on the raw data). The Keras
+  test classifies 20 MNIST PNGs with the committed model (at least 18 correct)
+  and checks background auto-inversion; it runs only where TensorFlow exists.
 
 ## Observations
 
@@ -120,13 +148,12 @@ matplotlib 3.11.2.
 `keras.Sequential` casing, a comma where a dot belongs, `epoch=` vs `epochs=`,
 and a `predict(...).round()[3]` expression replaced with `argmax`). It now has
 a `main()` guard, a fixed seed, CLI options, and an explicit test-set score.
-It has **not** been executed: TensorFlow is not installed on any interpreter
-here, so its accuracy is unknown and deliberately not claimed.
+It was trained on 2026-11-28 in a Python 3.12 venv: 97.63% test accuracy,
+model committed as `mnist_model.keras`. Windows CPU-only TensorFlow was used;
+no GPU was available.
 
 ## Possible next steps
 
-- Run `neuralNetwork.py` with TensorFlow installed and record its actual MNIST
-  accuracy in the table above.
 - Add mini-batch SGD and a learning-rate schedule to `digits_mlp.py`.
 - Replace the dense net with a small CNN on 28×28 MNIST — the resolution, not
   the optimizer, is what limits accuracy on 8×8 digits.
